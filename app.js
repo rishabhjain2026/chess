@@ -10,7 +10,6 @@ const io = new Server(server);
 
 const chess = new Chess();
 let player = {};
-let currentPlayer = 'w';
 
 // Set EJS as view engine
 app.set('view engine', 'ejs');
@@ -24,6 +23,7 @@ app.get('/', (req, res) => {
     res.render('index');
 });
 
+// Socket.IO
 io.on("connection", (socket) => {
     console.log("User connected:", socket.id);
 
@@ -53,20 +53,15 @@ io.on("connection", (socket) => {
 
             const result = chess.move(move);
             if (result) {
-                currentPlayer = chess.turn();
                 io.emit('move', move);
                 io.emit('boardState', chess.fen());
-            } else {
-                console.log("Invalid move:", move);
-                socket.emit('invalidMove', move);
             }
         } catch (error) {
             console.log(error);
-            socket.emit('invalidMove', move);
         }
     });
 });
 
 server.listen(3000, () => {
-    console.log('Server is running on http://localhost:3000');
+    console.log('Server running on http://localhost:3000');
 });

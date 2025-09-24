@@ -1,117 +1,83 @@
 const socket = io();
 const chess = new Chess();
+const board = document.querySelector(".chessboard");
 
-const boardElement=document.querySelector(".chessboard");
+let playerRole = null;      // "white" or "black" or "spectator"
+let selectedSquare = null;
 
-let draggedPiece=null
+// Map piece to Unicode
+const getPieceUnicode = (piece) => {
+    if (!piece) return "";
+    const white = { p: "♙", r: "♖", n: "♘", b: "♗", q: "♕", k: "♔" };
+    const black = { p: "♟", r: "♜", n: "♞", b: "♝", q: "♛", k: "♚" };
+    return piece.color === "w" ? white[piece.type] : black[piece.type];
+};
 
-let sourceSquare=null;
+// Convert coordinates to algebraic notation
+const coordsToSquare = (x, y) => {
+    const files = ['a','b','c','d','e','f','g','h'];
+    const ranks = ['8','7','6','5','4','3','2','1'];
+    return files[x] + ranks[y];
+};
 
-let playerColor=null;
+// Render the board
+function renderBoard() {
+    board.innerHTML = "";
+    chess.board().forEach((row, y) => {
+        row.forEach((piece, x) => {
+            const square = document.createElement("div");
+            square.className = `square ${(x+y)%2===0?"light":"dark"}`;
+            square.dataset.x = x;
+            square.dataset.y = y;
 
-const renderBoard=()=>{
-    boardElement.innerHTML="";
-    chess.board().forEach((row,y)=>{
-        row.forEach((piece,x)=>{
-            const square=document.createElement("div");
-            square.classList.add("square");
-            square.classList.add((x+y)%2===0?"light":"dark");
-            square.dataset.x=x;
-            square.dataset.y=y;
             if(piece){
-                const pieceElement=document.createElement("div");
-                pieceElement.classList.add("piece");
-                pieceElement.classList.add(piece.color);
-                pieceElement.classList.add(piece.type);
-                pieceElement.draggable=true;
-                pieceElement.dataset.color=piece.color;
-                pieceElement.dataset.type=piece.type;
-                square.appendChild(pieceElement);
+                const pieceEl = document.createElement("div");
+                pieceEl.className = `piece ${piece.color} ${piece.type}`;
+                pieceEl.innerText = getPieceUnicode(piece);
+                square.appendChild(pieceEl);
             }
-            boardElement.appendChild(square);
 
-            pieceElement.innerText=getPieceUnicode(piece);
+            // Click to select/move
+            square.addEventListener("click", () => {
+                if(playerRole === "spectator") return; // spectators can't move
 
-            pieceElement.draggable=platerRole===piece.color;
+                const playerColorChar = playerRole === "white" ? "w" : "b";
+                const isPlayerTurn = chess.turn() === playerColorChar;
 
-            pieceElement.addEventListener("dragstart", (e)=>{
-                if(pieceElement.draggable){
-                    draggedPiece=pieceElement;
-                    sourceSquare={row: y, col: x}
-                    e.dataTransfer.setData("text/plain", "");
+                // Cannot move if not player's turn
+                if(!isPlayerTurn) return;
+
+                // Select a piece
+                if(!selectedSquare && piece && piece.color === playerColorChar){
+                    selectedSquare = { x, y };
+                    square.style.outline = "2px solid yellow";
                 }
-
-                pieceElement.addEventListener("dragend",(e)=>{
-                    draggedPiece=null;
-                    sourceSquare=null;
-                })
-                square.appendChild(pieceElement);
-            });
-
-            square.addEventListener("dragover",(e)=>{
-                e.preventDefault();
-            });
-
-            square.addEventListener("drop",(e)=>{
-                e.preventDefault();
-                if(draggedPiece){
-                    const targetSquare={row: parseInt(square.dataset.y), col: parseInt(square.dataset.x)};
-                    handlemove(sourceSquare, targetSquare); 
+                // Move a piece
+                else if(selectedSquare){
+                    const move = {
+                        from: coordsToSquare(selectedSquare.x, selectedSquare.y),
+                        to: coordsToSquare(x, y),
+                        promotion: "q"
+                    };
+                    const result = chess.move(move);
+                    if(result){
+                        socket.emit("move", move);
+                    }
+                    selectedSquare = null;
+                    renderBoard();
                 }
             });
 
-            boardElement.appendChild(square);
+            board.appendChild(square);
         });
     });
-};
-
-const getPieceUnicode=(piece)=>{
-    if(!piece){
-        return "";
-    }
-    const pieceTypes={
-        pawn: "♟",
-        rook: "♜",
-        knight: "♞",
-        bishop: "♝",
-        queen: "♛",
-        king: "♚",
-    };
-    return pieceTypes[piece.type];
-};
-
-const handleMove=(source, target)=>{
-    const move=chess.move({
-        from: {row: source.row, col: source.col},
-        to: {row: target.row, col: target.col},
-        promotion: "q",
-    });
-    if(move){
-        socket.emit("move", move);
-    }
-    renderBoard();
 }
 
-socket.on("playerRole",(role)=>{
-    playerRole=role;
-    alert(`You are playing as ${role}`);
-    renderBoard();
-})
+// Socket.IO events
+socket.on("playerRole", (role) => { playerRole = role; renderBoard(); });
+socket.on("spectatorRole", () => { playerRole = "spectator"; renderBoard(); });
+socket.on("boardState", (fen) => { chess.load(fen); renderBoard(); });
+socket.on("move", (move) => { chess.move(move); renderBoard(); });
 
-socket.on("spectatorRole",()=>{
-    playerRole="spectator";
-    alert("You are spectating the game");
-    renderBoard();
-})
-
-socket.on("boardState",(fen)=>{
-    chess.load(fen);
-    renderBoard();
-})
-
-socket.on("move",(move)=>{
-    chess.move(move);
-    renderBoard();
-})
-
+// Initial render
 renderBoard();
