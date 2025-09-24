@@ -73,6 +73,20 @@ function renderBoard() {
     });
 }
 
+socket.on('playerRole', role => {
+    playerRole = role;
+
+    // Flip the board if black
+    if(playerRole === 'black'){
+        board.classList.add('flipped');
+    } else {
+        board.classList.remove('flipped');
+    }
+
+    renderBoard();
+});
+
+
 // Socket.IO events
 socket.on("playerRole", (role) => { playerRole = role; renderBoard(); });
 socket.on("spectatorRole", () => { playerRole = "spectator"; renderBoard(); });
